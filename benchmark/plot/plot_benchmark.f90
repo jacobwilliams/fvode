@@ -11,7 +11,7 @@
 
     use iso_fortran_env, only: wp => real64
     use fplotlib, only: pdp => dp, status_t, STATUS_OK, figure, subplot, bar, &
-                        xticks, set_yscale, grid, legend, text, suptitle, &
+                        xticks, set_yscale, grid, legend, text, suptitle, set_zorder, &
                         tight_layout, savefig, plt_title => title, plt_xlabel => xlabel, &
                         plt_ylabel => ylabel, plt_close => close, ylim
 
@@ -24,6 +24,7 @@
     character(len=*),parameter :: c_label = 'CVODE (C, SUNDIALS 7.9.0)'  !! legend label of CVODE
     character(len=*),parameter :: f_label = 'FVODE (Fortran)'  !! legend label of FVODE
     integer,parameter :: maxrows = 200  !! maximum rows in the file
+    real(pdp),parameter :: Z_BARS = 2.0_pdp  !! z-order of the bars: above the grid (1.5), below the text (3)
 
     type :: row_type
         !! one line of the results file
@@ -157,7 +158,9 @@
         tf(i) = real(time_of('fvode', small(i), small_n(i)), pdp)
     end do
     call bar(x - w/2, tc, width=w, color=c_color, label=c_label)
+    call set_zorder(Z_BARS)
     call bar(x + w/2, tf, width=w, color=f_color, label=f_label)
+    call set_zorder(Z_BARS)
     do i = 1, 3
         write(s,'(i0)') nint(tc(i))
         call text(x(i) - w/2, tc(i) + 0.02_pdp * maxval(tc), trim(s), fontsize=8.0_pdp, ha='center')
@@ -208,7 +211,9 @@
     call subplot(1, 3, ipanel)
     xn = [(real(i - 1, pdp), i = 1, size(ns))]
     call bar(xn - w/2, tc, width=w, color=c_color, label=c_label)
+    call set_zorder(Z_BARS)
     call bar(xn + w/2, tf, width=w, color=f_color, label=f_label)
+    call set_zorder(Z_BARS)
     call xticks(xn, ticks)
     ! each bar's time, as in the small-systems panel
     do i = 1, size(ns)
