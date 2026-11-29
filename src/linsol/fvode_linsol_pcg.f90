@@ -12,6 +12,7 @@
     module fvode_linsol_pcg
 
     use fvode_kinds, only: wp
+    use fvode_nvector, only: n_vdotprod
     use fvode_parameters, only: SUNLINEARSOLVER_ITERATIVE, SUN_SUCCESS, SUN_ERR_ARG_CORRUPT, &
                                 SUN_ERR_ARG_OUTOFRANGE, &
                                 SUN_PREC_NONE, SUN_PREC_LEFT, SUN_PREC_RIGHT, SUN_PREC_BOTH, &
@@ -275,7 +276,7 @@
     else
         Ap = r
     end if
-    rho = sqrt(dot_product(Ap, Ap))
+    rho = sqrt(n_vdotprod(Ap, Ap))
     r0_norm = rho
     me%resnorm = rho
     if (rho <= delta) then
@@ -295,7 +296,7 @@
     end if
 
     ! initialize rz to <r,z>
-    rz = dot_product(r, z)
+    rz = n_vdotprod(r, z)
 
     ! copy z to p
     p = z
@@ -314,7 +315,7 @@
         end if
 
         ! calculate alpha = <r,z> / <Ap,p>
-        alpha = dot_product(Ap, p)
+        alpha = n_vdotprod(Ap, p)
         alpha = rz / alpha
 
         ! update x = x + alpha*p
@@ -333,7 +334,7 @@
         else
             Ap = r
         end if
-        rho = sqrt(dot_product(Ap, Ap))
+        rho = sqrt(n_vdotprod(Ap, Ap))
         me%resnorm = rho
         if (rho <= delta) then
             converged = .true.
@@ -356,7 +357,7 @@
 
         ! update rz
         rz_old = rz
-        rz = dot_product(r, z)
+        rz = n_vdotprod(r, z)
 
         ! calculate beta = <r,z> / <r_old,z_old>
         beta = rz / rz_old

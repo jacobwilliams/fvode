@@ -131,6 +131,80 @@ the right-hand side, extend `cvode_solver` with your own components and use
 `select type` inside the function. The programs in [example/](example/) are
 ports of the SUNDIALS C examples and show this and the other solver options.
 
+### Performance
+
+FVODE's speed was compared with the C CVODE from SUNDIALS v7.9.0, on the same problems
+with the same solver setups and tolerances. On small systems FVODE is 15–30% faster.
+On large systems the two are within about 10% of each other.
+
+![CVODE vs FVODE wall time](benchmark/results/speed.png)
+
+| Problem | n | Solver setup | CVODE (µs) | FVODE (µs) | FVODE / CVODE | steps (C / F) |
+|---|---:|---|---:|---:|---:|---:|
+| Robertson kinetics, t ≤ 4e10 | 3 | BDF, dense, DQ Jacobian | 118.9 | 90.0 | 0.76 | 620 / 587 |
+| van der Pol (VDPOL, ε = 1e-3), t ≤ 3 | 2 | BDF, dense, DQ Jacobian | 224.4 | 154.7 | 0.69 | 1165 / 1146 |
+| Kepler orbit (e = 0.6), 10 orbits | 4 | Adams, fixed point | 605.1 | 484.8 | 0.80 | 3065 / 3065 |
+| 1-D Brusselator, t ≤ 10 | 32 | BDF, band, DQ Jacobian | 168.4 | 141.2 | 0.84 | 222 / 222 |
+| | 128 | | 520.5 | 499.1 | 0.96 | 221 / 221 |
+| | 512 | | 1820.6 | 2004.0 | 1.10 | 221 / 221 |
+| | 2048 | | 7864.9 | 8106.5 | 1.03 | 222 / 222 |
+| | 8192 | | 31695.6 | 34484.2 | 1.09 | 223 / 223 |
+| 2-D heat equation, t ≤ 0.05 | 100 | BDF, GMRES (no preconditioner) | 66.8 | 64.5 | 0.97 | 40 / 40 |
+| | 400 | | 328.5 | 322.5 | 0.98 | 52 / 52 |
+| | 1600 | | 2200.4 | 2136.1 | 0.97 | 59 / 59 |
+| | 6400 | | 17227.0 | 16894.7 | 0.98 | 67 / 67 |
+
+Times are wall time per complete solve. Each solve creates the integrator, vectors and
+solvers, integrates from t0 to the final time in one call, reads the counters, and
+frees everything. The C `SUNContext` is created once, since FVODE has no equivalent.
+Each time is the best of 7 batches, and each batch runs at least 0.2 s. The machine was
+an Apple M5 (arm64) running macOS. Run-to-run variation is a few percent.
+
+* **Same work.** The two codes take the same steps and make the same number of function
+  and Jacobian evaluations and linear iterations. The exception is the two long stiff
+  runs (Robertson, van der Pol). There the C and Fortran compilers round slightly
+  differently (fused multiply-adds), and the step sequences drift apart by 1–5%. FVODE
+  is also faster per step on those two.
+* **Small systems.** On small systems, fixed costs per step dominate. These are
+  probably lower in FVODE because its vector operations are inlined array expressions.
+  In C, each `N_Vector`, `SUNMatrix` and `SUNLinearSolver` operation is a separate call
+  through a function pointer.
+* **Large banded systems.** The largest Brusselator runs are 3–10% slower in FVODE.
+  Most of that time is the band triangular solve (`gbtrs`), the same serial algorithm
+  in both codes.
+* **Krylov solvers.** For GMRES, FVODE's dot products and norms add their terms in
+  the same order as C, but compute the products as a vector first. Otherwise gfortran
+  turns each sum into one long chain of fused multiply-adds, which was about 20%
+  slower on this problem.
+
+**Compiler flags**
+
+| | Compiler | Flags |
+|---|---|---|
+| SUNDIALS (C) | clang 21.1 (conda-forge) | CMake `Release` build (`-O3 -DNDEBUG`) plus `-mcpu=native`; static libraries; `SUNDIALS_LOGGING_LEVEL=0`; error checks, profiling and monitoring off |
+| Benchmark driver (C) | clang 21.1 | `-O3 -DNDEBUG -mcpu=native` |
+| FVODE | gfortran 16.2 (conda-forge) | the fpm `release` profile (`-O3 -funroll-loops`) plus `-mcpu=native -fstack-arrays` |
+
+The SUNDIALS settings follow the performance notes in the SUNDIALS installation guide:
+logging, extra error checks, profiling and monitoring all cost time. For FVODE,
+`-fstack-arrays` (automatic arrays on the stack instead of the heap) gained a few
+percent on the Kepler and Brusselator problems. Very large systems may then need a
+larger stack (`ulimit -s`). Use `-march=native` instead of `-mcpu=native` on x86.
+These flags made no measurable difference: `-flto`, `-Ofast`, `-fno-unroll-loops`.
+Global `-ffp-contract=off` sped up GMRES but slowed down the small systems; the
+reduction kernels above get the GMRES speed-up without that cost.
+
+To reproduce (the `reference` environment builds the optimized SUNDIALS once):
+
+```
+pixi run -e reference bench   # writes benchmark/results/benchmark.csv
+pixi run bench-plot           # writes benchmark/results/speed.png and prints the table
+```
+
+The drivers are [benchmark/bench_cvode.c](benchmark/bench_cvode.c) and
+[benchmark/fortran/bench_fvode.f90](benchmark/fortran/bench_fvode.f90). Set
+`FVODE_BENCH_FFLAGS` to try other FVODE flags.
+
 ### Verifying against the C reference
 
 The `reference` environment builds the pinned C SUNDIALS and runs the trace drivers

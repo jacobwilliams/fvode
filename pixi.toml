@@ -25,6 +25,8 @@ docs = { cmd = "ford fpm.toml", depends-on = ["graphviz-config"] }
 lint = "fpm build --profile debug --flag '-Wall -Wextra -std=f2018 -fcheck=all'"
 # every procedure, type, argument, variable and component must be documented
 doc-audit = "python tools/doc_audit.py"
+# plot of the speed benchmark results (run `pixi run -e reference bench` first)
+bench-plot = "fpm run --example plot_benchmark --profile release"
 
 # ---------------------------------------------------------------------------
 # Reference C SUNDIALS (pinned v7.9.0), used only for verification
@@ -54,6 +56,10 @@ compare-exact = { cmd = "bash reference/run_fvode_traces.sh --flag -ffp-contract
 compare-examples = { cmd = "python reference/compare_examples.py", depends-on = ["ref-build"] }
 # sanity check of the normal (optimized) build: tolerance-based, see reference/compare.py
 compare = { cmd = "bash reference/run_fvode_traces.sh && python reference/compare.py", depends-on = ["ref-run"] }
+# speed benchmark, C CVODE (optimized build) vs FVODE: see README.md and benchmark/
+# (plot with the default-environment task bench-plot)
+bench-build = "bash benchmark/build_sundials.sh"
+bench = "bash benchmark/run_benchmark.sh"
 
 [environments]
 reference = ["reference"]

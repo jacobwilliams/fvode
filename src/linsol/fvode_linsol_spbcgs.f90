@@ -13,6 +13,7 @@
     module fvode_linsol_spbcgs
 
     use fvode_kinds, only: wp
+    use fvode_nvector, only: n_vdotprod
     use fvode_parameters, only: SUNLINEARSOLVER_ITERATIVE, SUN_SUCCESS, SUN_ERR_ARG_CORRUPT, &
                                 SUN_ERR_ARG_INCOMPATIBLE, &
                                 SUN_PREC_NONE, SUN_PREC_LEFT, SUN_PREC_RIGHT, SUN_PREC_BOTH, &
@@ -302,7 +303,7 @@
     end if
 
     ! initialize beta_denom to the dot product of r0 with r0
-    beta_denom = dot_product(r_star, r_star)
+    beta_denom = n_vdotprod(r_star, r_star)
 
     ! set r_norm to L2 norm of r_star = sb P1_inv r_0, and return if small
     r_norm = sqrt(beta_denom)
@@ -370,7 +371,7 @@
         end if
 
         ! calculate alpha = <r,r_star>/<Ap,r_star>
-        alpha = dot_product(Ap, r_star)
+        alpha = n_vdotprod(Ap, r_star)
         alpha = beta_denom / alpha
 
         ! update q = r - alpha*Ap = r - alpha*(sb P1_inv A P2_inv sx_inv p)
@@ -421,9 +422,9 @@
         end if
 
         ! calculate omega = <u,q>/<u,u>
-        omega_denom = dot_product(u, u)
+        omega_denom = n_vdotprod(u, u)
         if (omega_denom == ZERO) omega_denom = ONE
-        omega = dot_product(u, q)
+        omega = n_vdotprod(u, q)
         omega = omega / omega_denom
 
         ! update x = x + alpha*p + omega*q
@@ -437,7 +438,7 @@
         r = q - omega * u
 
         ! set rho = norm(r) and check convergence
-        rho = sqrt(dot_product(r, r))
+        rho = sqrt(n_vdotprod(r, r))
         me%resnorm = rho
         if (rho <= delta) then
             converged = .true.
@@ -446,7 +447,7 @@
 
         ! not yet converged, continue iteration
         ! update beta = <rnew,r_star> / <rold,r_start> * alpha / omega
-        beta_num = dot_product(r, r_star)
+        beta_num = n_vdotprod(r, r_star)
         beta = ((beta_num / beta_denom) * (alpha / omega))
 
         ! update p = r + beta*(p - omega*Ap) = beta*p - beta*omega*Ap + r

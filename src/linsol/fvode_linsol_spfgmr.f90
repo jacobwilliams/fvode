@@ -14,6 +14,7 @@
     module fvode_linsol_spfgmr
 
     use fvode_kinds, only: wp
+    use fvode_nvector, only: n_vdotprod
     use fvode_parameters, only: SUNLINEARSOLVER_ITERATIVE, SUN_SUCCESS, SUN_ERR_ARG_CORRUPT, &
                                 SUN_ERR_ARG_OUTOFRANGE, &
                                 SUN_PREC_NONE, SUN_PREC_LEFT, SUN_PREC_RIGHT, SUN_PREC_BOTH, &
@@ -327,7 +328,7 @@
     end if
 
     ! set r_norm = beta to L2 norm of V[0] = s1 r_0, and return if small
-    r_norm = sqrt(dot_product(V(:,0), V(:,0)))
+    r_norm = sqrt(n_vdotprod(V(:,0), V(:,0)))
     beta = r_norm
     me%resnorm = r_norm
     if (r_norm <= delta) then

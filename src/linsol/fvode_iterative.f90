@@ -10,6 +10,7 @@
     module fvode_iterative
 
     use fvode_kinds, only: wp
+    use fvode_nvector, only: n_vdotprod
 
     implicit none
 
@@ -48,18 +49,18 @@
     real(wp) :: temp  !! temporary
 
     ! get norm of the input vector
-    vk_norm = sqrt(dot_product(v(:,k), v(:,k)))
+    vk_norm = sqrt(n_vdotprod(v(:,k), v(:,k)))
 
     ! perform modified Gram-Schmidt
     k_minus_1 = k - 1
     i0 = max(k - p, 0)
     do i = i0, k - 1
-        h(i,k_minus_1) = dot_product(v(:,i), v(:,k))
+        h(i,k_minus_1) = n_vdotprod(v(:,i), v(:,k))
         v(:,k) = v(:,k) - h(i,k_minus_1) * v(:,i)
     end do
 
     ! compute the norm of the new vector at v[k]
-    new_vk_norm = sqrt(dot_product(v(:,k), v(:,k)))
+    new_vk_norm = sqrt(n_vdotprod(v(:,k), v(:,k)))
 
     ! if the norm of the new vector at v[k] is less than FACTOR (== 1000)
     ! times unit roundoff times the norm of the input vector v[k], then the
@@ -71,7 +72,7 @@
     new_norm_2 = ZERO
 
     do i = i0, k - 1
-        new_product = dot_product(v(:,i), v(:,k))
+        new_product = n_vdotprod(v(:,i), v(:,k))
         temp = FACTOR * h(i,k_minus_1)
         if ((temp + new_product) == temp) cycle
         h(i,k_minus_1) = h(i,k_minus_1) + new_product
@@ -120,7 +121,7 @@
 
     ! compute the dot products with v(:,i0..k): stemp(0:k-i0)
     do i = 0, k - i0
-        stemp(i) = dot_product(v(:,k), v(:,i0+i))
+        stemp(i) = n_vdotprod(v(:,k), v(:,i0+i))
     end do
 
     ! compute the norm of the vector v[k]
@@ -135,12 +136,12 @@
     end do
 
     ! compute the norm of the new vector at v[k]
-    new_vk_norm = sqrt(dot_product(v(:,k), v(:,k)))
+    new_vk_norm = sqrt(n_vdotprod(v(:,k), v(:,k)))
 
     ! reorthogonalize if necessary
     if ((FACTOR * new_vk_norm) < vk_norm) then
         do i = 1, k - i0
-            stemp(i) = dot_product(v(:,k), v(:,i0+i-1))
+            stemp(i) = n_vdotprod(v(:,k), v(:,i0+i-1))
         end do
         do i = i0, k - 1
             h(i,k_minus_1) = h(i,k_minus_1) + stemp(i - i0 + 1)
@@ -148,7 +149,7 @@
         do i = i0, k - 1
             v(:,k) = v(:,k) - stemp(i - i0 + 1) * v(:,i - i0)
         end do
-        new_vk_norm = sqrt(dot_product(v(:,k), v(:,k)))
+        new_vk_norm = sqrt(n_vdotprod(v(:,k), v(:,k)))
     end if
 
     end subroutine classical_gs

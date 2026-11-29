@@ -535,6 +535,10 @@ Original task list:
   User Guide sections. `README` usage example.
 * Performance pass: `contiguous`, avoid temporaries in hot loops, `-O3 -march=native`
   release profile, and a benchmark against C CVODE. Optimisations must keep `compare` passing.
+  *Done:* the speed benchmark against an optimized C CVODE is in `benchmark/`
+  (`pixi run -e reference bench`, `pixi run bench-plot`; results and flags in the README).
+  The reduction kernels (`n_vdotprod`, `n_vwrmsnorm`) add in C order but avoid gfortran's
+  fused multiply-add chains.
 * Optional: LAPACK dense/band backends (`dgetrf`/`dgbtrf` via conda-forge `liblapack`),
   sparse CSC matrix + a native sparse LU, or a KLU binding. These come after fidelity is
   established and are clearly marked as non-reference paths.

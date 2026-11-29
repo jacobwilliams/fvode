@@ -35,7 +35,7 @@
     use fvode_kinds, only: wp, ip, li
     use fvode_parameters
     use fvode_internal_parameters
-    use fvode_nvector, only: n_vwrmsnorm, n_vinvtest, n_vconstrmask, n_vminquotient
+    use fvode_nvector, only: n_vdotprod, n_vwrmsnorm, n_vinvtest, n_vconstrmask, n_vminquotient
     use fvode_nonlinsol, only: sun_nonlinear_solver, nls_problem
     use fvode_nonlinsol_newton, only: sun_nonlinsol_newton
     use fvode_matrix, only: sun_matrix, dense_matrix, band_matrix, SUNMATRIX_DENSE, SUNMATRIX_BAND

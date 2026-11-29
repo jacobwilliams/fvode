@@ -14,13 +14,23 @@
 !  | `N_VProd` / `N_VDiv`         | `z = x*y` / `z = x/y`   |
 !  | `N_VAbs` / `N_VInv`          | `z = abs(x)` / `z = 1/x`|
 !  | `N_VAddConst(x,b,z)`         | `z = x + b`             |
-!  | `N_VDotProd(x,y)`            | `dot_product(x,y)`      |
+!  | `N_VDotProd(x,y)`            | [[n_vdotprod]]`(x,y)`   |
 !  | `N_VMaxNorm(x)` / `N_VMin(x)`| `maxval(abs(x))` / `minval(x)` |
 !  | `N_VCompare(c,x,z)`          | `z = merge(1, 0, abs(x) >= c)` |
 !  | `N_VLinearCombination` etc.  | sums over columns of `zn` |
 !
-!  This module holds the operations that are more than one expression.
+!  This module holds the operations that are more than one expression, and
+!  the reductions (dot product and weighted norm).
 !  Translated from `src/nvector/serial/nvector_serial.c`.
+!
+!  The reductions add their terms in the C order, one after another. With
+!  multiply-add contraction (the gfortran default), `dot_product(x,y)`
+!  becomes a single chain of fused multiply-adds, whose latency limits the
+!  speed. The kernels here compute the products of a block of
+!  elements first (a vectorized loop) and then add them in order, so the
+!  sum is a chain of plain additions, as in the compiled C library. The
+!  order of the additions is unchanged. Vectors shorter than one block
+!  (`NBLK`) use the direct expression, which is faster for them.
 
     module fvode_nvector
 
@@ -31,14 +41,50 @@
 
     private
 
-    public :: n_vwrmsnorm, n_vinvtest, n_vconstrmask, n_vminquotient
+    integer,parameter :: NBLK = 32  !! block length of the reduction kernels
+
+    public :: n_vdotprod, n_vwrmsnorm, n_vinvtest, n_vconstrmask, n_vminquotient
 
     contains
 !*****************************************************************************************
 
 !*****************************************************************************************
 !>
-!  `N_VWrmsNorm`: weighted root-mean-square norm `sqrt(sum((x*w)**2) / n)`.
+!  `N_VDotProd`: dot product `sum(x*y)`, added in order (see the module
+!  notes).
+
+    pure function n_vdotprod(x, y) result(s)
+
+    real(wp),dimension(:),intent(in) :: x  !! first vector
+    real(wp),dimension(:),intent(in) :: y  !! second vector
+    real(wp) :: s  !! the dot product
+
+    real(wp),dimension(NBLK) :: p  !! products of one block
+    integer :: i, j, m  !! block start, element in the block, block length
+
+    if (size(x) < NBLK) then
+        s = sum(x*y)
+        return
+    end if
+
+    s = 0.0_wp
+    do i = 1, size(x), NBLK
+        m = min(NBLK, size(x) - i + 1)
+        do j = 1, m
+            p(j) = x(i+j-1) * y(i+j-1)
+        end do
+        do j = 1, m
+            s = s + p(j)
+        end do
+    end do
+
+    end function n_vdotprod
+!*****************************************************************************************
+
+!*****************************************************************************************
+!>
+!  `N_VWrmsNorm`: weighted root-mean-square norm `sqrt(sum((x*w)**2) / n)`,
+!  added in order (see the module notes).
 
     pure function n_vwrmsnorm(x, w) result(norm)
 
@@ -46,7 +92,27 @@
     real(wp),dimension(:),intent(in) :: w  !! weights
     real(wp) :: norm  !! weighted RMS norm of x
 
-    norm = sqrt(sum((x*w)**2) / size(x))
+    real(wp),dimension(NBLK) :: p  !! squared weighted elements of one block
+    real(wp) :: s  !! sum of squares
+    integer :: i, j, m  !! block start, element in the block, block length
+
+    if (size(x) < NBLK) then
+        norm = sqrt(sum((x*w)**2) / size(x))
+        return
+    end if
+
+    s = 0.0_wp
+    do i = 1, size(x), NBLK
+        m = min(NBLK, size(x) - i + 1)
+        do j = 1, m
+            p(j) = x(i+j-1) * w(i+j-1)
+            p(j) = p(j) * p(j)
+        end do
+        do j = 1, m
+            s = s + p(j)
+        end do
+    end do
+    norm = sqrt(s / size(x))
 
     end function n_vwrmsnorm
 !*****************************************************************************************

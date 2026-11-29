@@ -15,3 +15,4 @@ cvParticle_error.txt
 test_output/
 
 .DS_Store
+benchmark/build/

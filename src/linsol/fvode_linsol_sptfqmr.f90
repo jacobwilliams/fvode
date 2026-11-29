@@ -13,6 +13,7 @@
     module fvode_linsol_sptfqmr
 
     use fvode_kinds, only: wp
+    use fvode_nvector, only: n_vdotprod
     use fvode_parameters, only: SUNLINEARSOLVER_ITERATIVE, SUN_SUCCESS, SUN_ERR_ARG_CORRUPT, &
                                 SUN_ERR_ARG_INCOMPATIBLE, SUN_ERR_ARG_OUTOFRANGE, &
                                 SUN_PREC_NONE, SUN_PREC_LEFT, SUN_PREC_RIGHT, SUN_PREC_BOTH, &
@@ -316,7 +317,7 @@
     end if
 
     ! initialize rho(0)
-    rho(0) = dot_product(r_star, r_star)
+    rho(0) = n_vdotprod(r_star, r_star)
 
     ! compute norm of initial residual (r_0) to see if we really need
     ! to do anything
@@ -385,7 +386,7 @@
         me%numiters = me%numiters + 1
 
         ! sigma = r_star^T*v
-        sigma = dot_product(r_star, v)
+        sigma = n_vdotprod(r_star, v)
 
         ! alpha = rho(0)/sigma
         alpha = rho(0) / sigma
@@ -437,8 +438,8 @@
             ! if m == 1 (temp_val saves computations if the inner loop is
             ! executed twice)
             if (m == 0) then
-                temp_val = sqrt(dot_product(r(:,1), r(:,1)))
-                omega = dot_product(r(:,0), r(:,0))
+                temp_val = sqrt(n_vdotprod(r(:,1), r(:,1)))
+                omega = n_vdotprod(r(:,0), r(:,0))
                 omega = sqrt(sqrt(omega) * temp_val)
                 d = u + (v_bar**2 * eta / alpha) * d
             else
@@ -540,7 +541,7 @@
                 end if
 
                 vtemp1 = vtemp3 - vtemp2
-                r_curr_norm = sqrt(dot_product(vtemp1, vtemp1))
+                r_curr_norm = sqrt(n_vdotprod(vtemp1, vtemp1))
                 me%resnorm = r_curr_norm
 
                 ! exit inner loop if we have converged
@@ -557,7 +558,7 @@
         if (converged) exit
 
         ! rho(1) = r_star^T*r(1)
-        rho(1) = dot_product(r_star, r(:,1))
+        rho(1) = n_vdotprod(r_star, r(:,1))
 
         ! beta = rho(1)/rho(0)
         beta = rho(1) / rho(0)

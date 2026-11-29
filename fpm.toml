@@ -93,3 +93,14 @@ main = "trace_resize_bdf_newton_same.f90"
 name = "trace_resize_bdf_newton_grow"
 source-dir = "reference/fortran"
 main = "trace_resize_bdf_newton_grow.f90"
+
+# speed benchmark against C CVODE (see benchmark/)
+[[example]]
+name = "bench_fvode"
+source-dir = "benchmark/fortran"
+main = "bench_fvode.f90"
+
+[[example]]
+name = "plot_benchmark"
+source-dir = "benchmark/plot"
+main = "plot_benchmark.f90"

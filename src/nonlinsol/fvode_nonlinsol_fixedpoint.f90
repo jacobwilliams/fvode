@@ -11,6 +11,7 @@
     module fvode_nonlinsol_fixedpoint
 
     use fvode_kinds, only: wp, li
+    use fvode_nvector, only: n_vdotprod
     use fvode_parameters, only: SUNNONLINEARSOLVER_FIXEDPOINT, SUN_SUCCESS, &
                                 SUN_NLS_SWITCH, SUN_NLS_CONTINUE, SUN_NLS_CONV_RECVR, &
                                 SUN_ERR_ARG_OUTOFRANGE
@@ -286,7 +287,7 @@
     ! update QR factorization
     if (iter == 1) then
         ! second iteration
-        R(0,0) = sqrt(dot_product(df(:,i_pt), df(:,i_pt)))
+        R(0,0) = sqrt(n_vdotprod(df(:,i_pt), df(:,i_pt)))
         Q(:,i_pt) = (ONE / R(0,0)) * df(:,i_pt)
         ipt_map(0) = 0
 
@@ -295,10 +296,10 @@
         vtemp = df(:,i_pt)
         do j = 0, iter - 2
             ipt_map(j) = j
-            R(j,iter-1) = dot_product(Q(:,j), vtemp)
+            R(j,iter-1) = n_vdotprod(Q(:,j), vtemp)
             vtemp = vtemp - R(j,iter-1) * Q(:,j)
         end do
-        R(iter-1,iter-1) = sqrt(dot_product(vtemp, vtemp))
+        R(iter-1,iter-1) = sqrt(n_vdotprod(vtemp, vtemp))
         if (R(iter-1,iter-1) == ZERO) then
             Q(:,i_pt) = ZERO
         else
@@ -337,10 +338,10 @@
         ! add the new df vector
         vtemp = df(:,i_pt)
         do j = 0, maa - 2
-            R(j,maa-1) = dot_product(Q(:,j), vtemp)
+            R(j,maa-1) = n_vdotprod(Q(:,j), vtemp)
             vtemp = vtemp - R(j,maa-1) * Q(:,j)
         end do
-        R(maa-1,maa-1) = sqrt(dot_product(vtemp, vtemp))
+        R(maa-1,maa-1) = sqrt(n_vdotprod(vtemp, vtemp))
         Q(:,maa-1) = (ONE / R(maa-1,maa-1)) * vtemp
 
         ! update the iteration map
@@ -358,7 +359,7 @@
     ! solve least squares problem and update solution
     lAA = min(iter, maa)
     do i = 0, lAA - 1
-        gamma(i) = dot_product(fv, Q(:,i))
+        gamma(i) = n_vdotprod(fv, Q(:,i))
     end do
 
     ! back substitution with R, accumulating the new iterate

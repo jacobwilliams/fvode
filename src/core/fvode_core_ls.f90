@@ -362,7 +362,7 @@
     else if (nrmfac < ZERO) then
         ! compute factor for WRMS norm with dot product
         me%ls_ytemp = ONE
-        me%nrmfac = sqrt(dot_product(me%ls_ytemp, me%ls_ytemp))
+        me%nrmfac = sqrt(n_vdotprod(me%ls_ytemp, me%ls_ytemp))
     else
         ! compute default factor for WRMS norm from vector length
         me%nrmfac = sqrt(real(me%n, wp))
