@@ -28,6 +28,10 @@ doc-audit = "python tools/doc_audit.py"
 # plot of the speed benchmark results (run `pixi run -e reference bench` first)
 bench-plot = "fpm run --example plot_benchmark --profile release"
 
+# native dense LU vs Apple Accelerate's LAPACK (macOS only): see PLAN_LAPACK.md
+[target.osx.tasks]
+bench-lu = { cmd = "fpm run --profile release --flag '-mcpu=native -fstack-arrays' --link-flag '-framework Accelerate'", cwd = "benchmark/lapack" }
+
 # ---------------------------------------------------------------------------
 # Reference C SUNDIALS (pinned v7.9.0), used only for verification
 # ---------------------------------------------------------------------------

@@ -16,3 +16,4 @@ test_output/
 
 .DS_Store
 benchmark/build/
+benchmark/lapack/build/

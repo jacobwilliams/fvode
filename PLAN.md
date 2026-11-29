@@ -542,6 +542,8 @@ Original task list:
 * Optional: LAPACK dense/band backends (`dgetrf`/`dgbtrf` via conda-forge `liblapack`),
   sparse CSC matrix + a native sparse LU, or a KLU binding. These come after fidelity is
   established and are clearly marked as non-reference paths.
+  The LAPACK backends are planned in detail in [PLAN_LAPACK.md](PLAN_LAPACK.md), with timings
+  of the native dense LU against Accelerate (`pixi run bench-lu`).
 * Optional: precision variants (`real32`, `real128`) tested in CI.
 
 ## 8. Risks and mitigations

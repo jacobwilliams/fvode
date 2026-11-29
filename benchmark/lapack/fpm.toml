@@ -1,0 +1,17 @@
+# Timing of FVODE's native dense LU against an optimized LAPACK (Apple
+# Accelerate). A separate fpm project, so that the main build does not need
+# LAPACK: run it with  pixi run bench-lu  (macOS only; see PLAN_LAPACK.md).
+name = "bench_lapack"
+
+[build]
+auto-executables = false
+auto-tests = false
+auto-examples = false
+
+[dependencies]
+fvode = { path = "../.." }
+
+[[executable]]
+name = "bench_lu"
+source-dir = "app"
+main = "bench_lu.f90"

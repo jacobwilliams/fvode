@@ -10,7 +10,7 @@ Rules:
    variables, type components, procedure pointers, type-bound procedures)
    has a `!!` comment, on the same line or on the following line(s).
 
-Usage: python tools/doc_audit.py [paths...]   (default: src example test reference/fortran benchmark/fortran benchmark/plot)
+Usage: python tools/doc_audit.py [paths...]   (default: src example test reference/fortran benchmark/fortran benchmark/plot benchmark/lapack/app)
 Prints one line per finding and exits non-zero if there are any.
 """
 
@@ -91,7 +91,7 @@ def audit(path: Path) -> list[str]:
 
 
 def main() -> int:
-    roots = [Path(p) for p in (sys.argv[1:] or ["src", "example", "test", "reference/fortran", "benchmark/fortran", "benchmark/plot"])]
+    roots = [Path(p) for p in (sys.argv[1:] or ["src", "example", "test", "reference/fortran", "benchmark/fortran", "benchmark/plot", "benchmark/lapack/app"])]
     files = sorted(f for r in roots for f in ([r] if r.is_file() else r.rglob("*.[fF]90")))
     findings = [x for f in files for x in audit(f)]
     for x in findings:
