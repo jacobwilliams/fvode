@@ -10,8 +10,8 @@
     program plot_benchmark
 
     use iso_fortran_env, only: wp => real64
-    use fplotlib, only: pdp => dp, status_t, STATUS_OK, figure, subplot, plot, bar, &
-                        xticks, set_xscale, set_yscale, grid, legend, text, suptitle, &
+    use fplotlib, only: pdp => dp, status_t, STATUS_OK, figure, subplot, bar, &
+                        xticks, set_yscale, grid, legend, text, suptitle, &
                         tight_layout, savefig, plt_title => title, plt_xlabel => xlabel, &
                         plt_ylabel => ylabel, plt_close => close, ylim
 
@@ -38,7 +38,7 @@
     integer :: nrows  !! number of results
 
     call read_results()
-    call make_plot()
+    call make_plot(png_file)
     call print_table()
 
     contains
@@ -130,10 +130,12 @@
 
 !*****************************************************************************************
 !>
-!  The three-panel figure: small systems (bars), and the scaling of the
-!  Brusselator and heat-equation problems with n (log-log).
+!  The three-panel figure of grouped bars: the small systems, and the
+!  Brusselator and heat-equation problems for each n (log scale).
 
-    subroutine make_plot()
+    subroutine make_plot(file)
+
+    character(len=*),intent(in) :: file  !! output file
 
     character(len=*),dimension(3),parameter :: small = [character(len=9) :: 'robertson', 'vdp', 'kepler']  !! small problems
     character(len=*),dimension(3),parameter :: small_labels = &
@@ -172,52 +174,73 @@
     call scaling_panel(2, 'brusselator', '1-D Brusselator (BDF + band LU)')
     call scaling_panel(3, 'heat2d', '2-D heat equation (BDF + GMRES)')
 
-    call suptitle('CVODE vs FVODE wall time (lower is better; labels: FVODE / CVODE)')
+    call suptitle('CVODE vs FVODE wall time (lower is better)')
     call tight_layout()
-    call savefig(png_file, status=status)
+    call savefig(file, status=status)
     call plt_close()
     if (status%code /= STATUS_OK) error stop 'plot_benchmark: '//trim(status%message)
-    write(*,'(a)') 'wrote '//png_file
+    write(*,'(a)') 'wrote '//file
 
     end subroutine make_plot
 !*****************************************************************************************
 
 !*****************************************************************************************
 !>
-!  One log-log panel: wall time vs n for both solvers, with the time ratios.
+!  One panel of grouped bars: wall time of both solvers for each n (log
+!  scale), each bar labelled with its time.
 
     subroutine scaling_panel(ipanel, problem, title)
     integer,intent(in) :: ipanel  !! subplot index
     character(len=*),intent(in) :: problem  !! problem name
     character(len=*),intent(in) :: title  !! panel title
     integer,dimension(:),allocatable :: ns  !! problem sizes
-    real(pdp),dimension(:),allocatable :: xn, tc, tf  !! sizes and times (ms)
-    character(len=16) :: s  !! ratio label
+    real(pdp),dimension(:),allocatable :: xn, tc, tf  !! bar positions and times (ms)
+    character(len=8),dimension(:),allocatable :: ticks  !! bar tick labels (n)
+    real(pdp),parameter :: w = 0.38_pdp  !! bar width
     integer :: i  !! counter
     ns = sizes_of(problem)
-    allocate(xn(size(ns)), tc(size(ns)), tf(size(ns)))
+    allocate(xn(size(ns)), tc(size(ns)), tf(size(ns)), ticks(size(ns)))
     do i = 1, size(ns)
-        xn(i) = real(ns(i), pdp)
         tc(i) = real(time_of('cvode', problem, ns(i)), pdp) / 1000.0_pdp
         tf(i) = real(time_of('fvode', problem, ns(i)), pdp) / 1000.0_pdp
+        write(ticks(i),'(i0)') ns(i)
     end do
     call subplot(1, 3, ipanel)
-    call plot(xn, tc, fmt='s-', color=c_color, label=c_label, markersize=7.0_pdp, lw=2.0_pdp)
-    call plot(xn, tf, fmt='o--', color=f_color, label=f_label, markersize=6.0_pdp, lw=1.5_pdp)
+    xn = [(real(i - 1, pdp), i = 1, size(ns))]
+    call bar(xn - w/2, tc, width=w, color=c_color, label=c_label)
+    call bar(xn + w/2, tf, width=w, color=f_color, label=f_label)
+    call xticks(xn, ticks)
+    ! each bar's time, as in the small-systems panel
     do i = 1, size(ns)
-        write(s,'(f4.2,a)') tf(i) / tc(i), 'x'
-        call text(xn(i), 1.35_pdp * max(tc(i), tf(i)), trim(s), color=f_color, &
-                  fontsize=8.0_pdp, ha='center')
+        call text(xn(i) - w/2, 1.12_pdp * tc(i), sig3(tc(i)), fontsize=7.5_pdp, ha='center')
+        call text(xn(i) + w/2, 1.12_pdp * tf(i), sig3(tf(i)), fontsize=7.5_pdp, ha='center')
     end do
-    call set_xscale('log')
     call set_yscale('log')
-    call ylim(0.6_pdp * minval([tc, tf]), 3.0_pdp * maxval([tc, tf]))
+    call ylim(0.3_pdp * minval([tc, tf]), 3.0_pdp * maxval([tc, tf]))
     call grid(.true.)
     call plt_xlabel('number of equations n')
     call plt_ylabel('wall time per solve (ms)')
     call plt_title(title)
     call legend(loc='upper left', fontsize=8.0_pdp)
     end subroutine scaling_panel
+!*****************************************************************************************
+
+!*****************************************************************************************
+!>
+!  A positive number as text with 3 significant digits (e.g. `0.168`,
+!  `1.82`, `31.7`, `605`).
+
+    function sig3(x) result(str)
+    real(pdp),intent(in) :: x  !! the number
+    character(len=:),allocatable :: str  !! its text
+    character(len=16) :: buf  !! write buffer
+    integer :: d  !! digits after the decimal point
+    d = max(0, 2 - floor(log10(x)))
+    write(buf,'(f0.'//achar(iachar('0') + min(d, 9))//')') x
+    str = trim(buf)
+    if (str(1:1) == '.') str = '0'//str
+    if (str(len(str):len(str)) == '.') str = str(1:len(str)-1)
+    end function sig3
 !*****************************************************************************************
 
 !*****************************************************************************************
