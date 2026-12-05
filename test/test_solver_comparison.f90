@@ -150,7 +150,7 @@
 
 !*****************************************************************************************
 !>
-!  Run one problem with FVODE, DVODE or DDEABM to its final time at a
+!  Run one problem with FVODE, DVODE, DDEABM or LSODE to its final time at a
 !  given tolerance (rtol = atol = tol), returning the solution, the number
 !  of right-hand side evaluations and the wall-clock time per solve.
 
@@ -164,6 +164,8 @@
     use dvode_module, only: dvode_t
     use dvode_kinds_module, only: dvode_wp
     use ddeabm_module, only: ddeabm_class, ddeabm_rk
+    use odepack, only: lsode_solver, ode_solver, odepack_wp => wp, ODE_ADAMS, ODE_BDF, &
+                       ODE_FUNCTIONAL_ITERATION, ODE_INTERNAL_JACOBIAN, ODE_SUCCESS
     use comparison_problems
 
     implicit none
@@ -173,7 +175,8 @@
     integer,parameter,public :: SOLVER_FVODE  = 1  !! FVODE (this library)
     integer,parameter,public :: SOLVER_DVODE  = 2  !! DVODE (Modern Fortran edition)
     integer,parameter,public :: SOLVER_DDEABM = 3  !! DDEABM (Adams-Bashforth-Moulton)
-    integer,parameter,public :: NUM_SOLVERS   = 3  !! number of solvers
+    integer,parameter,public :: SOLVER_LSODE  = 4  !! LSODE (ODEPACK, Modern Fortran edition)
+    integer,parameter,public :: NUM_SOLVERS   = 4  !! number of solvers
 
     public :: solver_name, run_solver
 
@@ -188,6 +191,7 @@
     case (SOLVER_FVODE);  name = 'FVODE'
     case (SOLVER_DVODE);  name = 'DVODE'
     case (SOLVER_DDEABM); name = 'DDEABM'
+    case (SOLVER_LSODE);  name = 'LSODE'
     end select
     end function solver_name
 
@@ -211,6 +215,7 @@
         case (SOLVER_FVODE);  call run_fvode(iprb, tol, y, ok)
         case (SOLVER_DVODE);  call run_dvode(iprb, tol, y, ok)
         case (SOLVER_DDEABM); call run_ddeabm(iprb, tol, y, ok)
+        case (SOLVER_LSODE);  call run_lsode(iprb, tol, y, ok)
         end select
         if (.not. ok) exit
     end do
@@ -328,12 +333,48 @@
     call rhs(t, x, xdot)
     end subroutine dd_rhs
 
+    subroutine run_lsode(iprb, tol, y, ok)
+    !! LSODE: mf = 10 (Adams, functional iteration) for non-stiff problems,
+    !! mf = 22 (BDF, internal difference-quotient full Jacobian) for stiff
+    !! ones (the same methods as DVODE), integrate to tf. ODEPACK is double
+    !! precision only, so y is converted (a no-op in a double build).
+    integer,intent(in) :: iprb  !! the problem
+    real(wp),intent(in) :: tol  !! tolerance
+    real(wp),dimension(:),intent(out) :: y  !! solution at tf
+    logical,intent(out) :: ok  !! success?
+    type(lsode_solver) :: s  !! the solver
+    real(odepack_wp),dimension(size(y)) :: ys  !! solution in ODEPACK's real kind
+    integer :: istat  !! return status
+    if (problem_stiff(iprb)) then
+        call s%initialize(problem_neq(iprb), ls_rhs, method=ODE_BDF, jacobian=ODE_INTERNAL_JACOBIAN)
+    else
+        call s%initialize(problem_neq(iprb), ls_rhs, method=ODE_ADAMS, jacobian=ODE_FUNCTIONAL_ITERATION)
+    end if
+    call s%set_tolerances(real(tol, odepack_wp), real(tol, odepack_wp))
+    call s%set_limits(max_steps=10000000)
+    call s%start(0.0_odepack_wp, real(problem_y0(iprb), odepack_wp))
+    call s%integrate(real(problem_tf(iprb), odepack_wp), ys, istat)
+    y = real(ys, wp)
+    ok = (istat == ODE_SUCCESS)
+    end subroutine run_lsode
+
+    subroutine ls_rhs(me, t, y, ydot)
+    !! LSODE right-hand side wrapper
+    class(ode_solver),intent(inout) :: me  !! the solver
+    real(odepack_wp),intent(in) :: t  !! time
+    real(odepack_wp),dimension(:),intent(in) :: y  !! state
+    real(odepack_wp),dimension(:),intent(out) :: ydot  !! dy/dt
+    real(wp),dimension(size(y)) :: f  !! dy/dt in the working real kind
+    call rhs(real(t, wp), real(y, wp), f)
+    ydot = real(f, odepack_wp)
+    end subroutine ls_rhs
+
     end module comparison_runners
 !*****************************************************************************************
 
 !*****************************************************************************************
 !>
-!  Solver comparison: FVODE vs DVODE and DDEABM on problems with known
+!  Solver comparison: FVODE vs DVODE, DDEABM and LSODE on problems with known
 !  solutions (an elliptical Kepler orbit, a harmonic oscillator, and two
 !  stiff problems). For each problem and solver, rtol = atol is swept from
 !  1e-3 to 1e-12; the error at the final time (max norm, against the
@@ -478,7 +519,7 @@
     logical,dimension(NTOL,NUM_SOLVERS),intent(in) :: ok  !! success
     integer :: it, is  !! indices
     write(*,'(/a)') 'Problem: '//problem_name(ip)
-    write(*,'(a7,3(3x,a8,a10,a11))') 'tol', ('solver', 'nfe', 'error', is = 1, NUM_SOLVERS)
+    write(*,'(a7,*(3x,a8,a10,a11))') 'tol', ('solver', 'nfe', 'error', is = 1, NUM_SOLVERS)
     do it = 1, NTOL
         write(*,'(es7.0)',advance='no') tols(it)
         do is = 1, NUM_SOLVERS
@@ -492,7 +533,7 @@
     end do
     write(*,'(a)') 'time per solve [microseconds]:'
     do it = 1, NTOL
-        write(*,'(es7.0,3(3x,a8,f10.1))') tols(it), (solver_name(is), 1.0e6_wp * secs(it,is), is = 1, NUM_SOLVERS)
+        write(*,'(es7.0,*(3x,a8,f10.1))') tols(it), (solver_name(is), 1.0e6_wp * secs(it,is), is = 1, NUM_SOLVERS)
     end do
     end subroutine print_table
 
@@ -506,8 +547,8 @@
     integer :: is, istat  !! solver index and status
     type(status_t) :: status  !! status of writing the file
     character(len=*),parameter :: dir = 'test_output'  !! output directory
-    character(len=*),dimension(NUM_SOLVERS),parameter :: styles = ['o--', 's- ', '^- ']  !! line styles
-    integer,dimension(NUM_SOLVERS),parameter :: order = [SOLVER_DVODE, SOLVER_DDEABM, SOLVER_FVODE]  !! drawing order (FVODE on top: it often coincides with DVODE)
+    character(len=*),dimension(NUM_SOLVERS),parameter :: styles = ['o--', 's- ', '^- ', 'D- ']  !! line styles
+    integer,dimension(NUM_SOLVERS),parameter :: order = [SOLVER_DVODE, SOLVER_LSODE, SOLVER_DDEABM, SOLVER_FVODE]  !! drawing order (FVODE on top: it often coincides with DVODE)
     integer :: k  !! drawing index
     logical,dimension(NTOL) :: mask  !! points to plot (successful, nonzero error)
     call execute_command_line('mkdir -p '//dir, exitstat=istat)

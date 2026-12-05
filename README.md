@@ -234,6 +234,7 @@ License. The SUNDIALS license and notice are reproduced in
 * D. J. Gardner et al., "Enabling new flexibility in the SUNDIALS suite of nonlinear
   and differential/algebraic equation solvers," ACM Trans. Math. Softw. 48(3), 2022.
 * Modernized DVODE: https://github.com/jacobwilliams/dvode
+* Modernized ODEPACK (LSODE): https://github.com/jacobwilliams/odepack
 * G. D. Byrne and A. C. Hindmarsh, "A Polyalgorithm for the Numerical Solution of
   Ordinary Differential Equations," ACM Trans. Math. Softw. 1(1), 1975 (EPISODE).
 * A. C. Hindmarsh, "ODEPACK, A Systematized Collection of ODE Solvers," in

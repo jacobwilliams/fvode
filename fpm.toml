@@ -23,6 +23,7 @@ test-drive = { git = "https://github.com/fortran-lang/test-drive", tag = "v0.5.0
 ddeabm = { git = "https://github.com/jacobwilliams/ddeabm", tag = "4.0.0" }
 dvode = { git = "https://github.com/jacobwilliams/dvode", rev = "59d2eedd1410a4bd6c196c24d08f95a7c20565c0" }
 fplotlib = { git = "https://github.com/fortran-lang/fplotlib" }
+odepack = { git = "https://github.com/jacobwilliams/odepack", tag = "0.2.0" }
 
 [extra.ford]
 project = "fvode"
