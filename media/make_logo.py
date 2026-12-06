@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Generate the FVODE logo (media/fvode-logo.svg and media/fvode-logo.png).
+
+The logo is the rounded purple square of the Fortran logo (media/fortran-logo.svg), with a
+damped spiral (the phase portrait of an oscillator, as an ODE solver traces it) whose dots are
+the integration steps, crowding in toward a gold equilibrium point, over the word FVODE. The
+letters are drawn as geometric shapes, so that no font is needed to show the logo.
+
+The PNG file is rendered with macOS `sips` (skipped if it is not available).
+
+Usage: make_logo.py [--out FILE] [--png-size N]
+"""
+
+import argparse
+import math
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+SIZE = 75.0               # viewBox width and height, as in the Fortran logo
+CORNER = 13.948536        # corner radius of the square, as in the Fortran logo
+BACKGROUND = "#734f96"    # Fortran purple
+FOREGROUND = "#ffffff"
+GOLD = "#f2c14e"          # the accent (as in the fregex logo)
+
+# the spiral: r = R0 * exp(-DECAY * theta), for TURNS turns
+CENTER = (SIZE / 2 - 1.0, 30.0)
+R0 = 21.0
+DECAY = 0.115
+TURNS = 2.5
+NPOINTS = 600             # points along the spiral
+STEP_EVERY = 40           # a step dot every STEP_EVERY points (equal angles)
+
+# the word
+WORD_HEIGHT = 9.5         # cap height
+WORD_BASELINE = 63.0
+
+LETTER_WIDTH = {"F": 0.60, "V": 0.80, "O": 0.92, "D": 0.80, "E": 0.60}   # relative to the height
+TRACKING = 0.15           # space between letters, relative to the height
+WEIGHT = 0.20             # stroke width, relative to the height
+
+
+def circle(c, r, fill):
+    return f'<circle cx="{c[0]:.3f}" cy="{c[1]:.3f}" r="{r:.3f}" fill="{fill}"/>'
+
+
+def polygon(points, fill):
+    pts = " ".join(f"{x:.3f},{y:.3f}" for x, y in points)
+    return f'<polygon points="{pts}" fill="{fill}"/>'
+
+
+def letter(ch, x, base, h, color):
+    """Letter ch with its box at x, standing on the baseline base, with cap height h.
+    Returns the SVG element and the width of the letter."""
+    w = LETTER_WIDTH[ch] * h
+    sw = WEIGHT * h
+    top = base - h
+    l, r = x + sw / 2, x + w
+    t, b = top + sw / 2, base - sw / 2
+    style = (f'fill="none" stroke="{color}" stroke-width="{sw:.3f}" '
+             f'stroke-linecap="butt" stroke-linejoin="miter"')
+    if ch == "F":
+        d = (f"M {l:.3f},{base:.3f} L {l:.3f},{t:.3f} L {r:.3f},{t:.3f} "
+             f"M {l:.3f},{top + 0.54 * h:.3f} L {x + 0.86 * w:.3f},{top + 0.54 * h:.3f}")
+    elif ch == "E":
+        d = (f"M {r:.3f},{t:.3f} L {l:.3f},{t:.3f} L {l:.3f},{b:.3f} L {r:.3f},{b:.3f} "
+             f"M {l:.3f},{top + h / 2:.3f} L {x + 0.88 * w:.3f},{top + h / 2:.3f}")
+    elif ch == "O":
+        return (f'<ellipse cx="{x + w / 2:.3f}" cy="{top + h / 2:.3f}" rx="{(w - sw) / 2:.3f}" '
+                f'ry="{(h - sw) / 2:.3f}" {style}/>'), w
+    elif ch == "D":
+        rr = (h - sw) / 2
+        xr = x + w - sw / 2
+        d = (f"M {l:.3f},{t:.3f} L {xr - rr:.3f},{t:.3f} A {rr:.3f} {rr:.3f} 0 0 1 {xr - rr:.3f},{b:.3f} "
+             f"L {l:.3f},{b:.3f} Z")
+    elif ch == "V":
+        # two slanted strokes meeting in a flat foot
+        a = 1.15 * sw                    # horizontal thickness of the strokes
+        cx = x + w / 2
+        inner = top + (cx - x - a) / (cx - a / 2 - x) * h
+        pts = [(x, top), (x + a, top), (cx, inner), (x + w - a, top), (x + w, top),
+               (cx + a / 2, base), (cx - a / 2, base)]
+        return polygon(pts, color), w
+    return f'<path d="{d}" {style}/>', w
+
+
+def word_width(text, h):
+    return sum(LETTER_WIDTH[c] for c in text) * h + TRACKING * h * (len(text) - 1)
+
+
+def word(text, x, base, h, color):
+    """The word at x (left end), on the baseline base, with cap height h."""
+    parts = []
+    for ch in text:
+        p, w = letter(ch, x, base, h, color)
+        parts.append(p)
+        x += w + TRACKING * h
+    return parts
+
+
+def spiral():
+    """The damped spiral with its steps, and the gold equilibrium point."""
+    pts = []
+    for i in range(NPOINTS + 1):
+        th = 2 * math.pi * TURNS * i / NPOINTS
+        r = R0 * math.exp(-DECAY * th)
+        pts.append((CENTER[0] + r * math.cos(th), CENTER[1] - r * math.sin(th)))
+    d = "M " + " L ".join(f"{x:.3f},{y:.3f}" for x, y in pts)
+    parts = [f'<path d="{d}" fill="none" stroke="{FOREGROUND}" stroke-width="1.5" stroke-linecap="round"/>']
+    # steps: equally spaced in angle, so they crowd as the spiral winds in
+    for i in range(0, NPOINTS + 1 - STEP_EVERY, STEP_EVERY):
+        r = math.dist(pts[i], CENTER)
+        parts.append(circle(pts[i], 0.9 + 0.07 * r, FOREGROUND))
+    parts.append(circle(CENTER, 2.2, GOLD))
+    return parts
+
+
+def make_svg(size_attr=None):
+    width = height = size_attr or f"{SIZE:g}mm"
+    parts = spiral()
+    parts += word("FVODE", (SIZE - word_width("FVODE", WORD_HEIGHT)) / 2, WORD_BASELINE,
+                  WORD_HEIGHT, FOREGROUND)
+    body = "\n  ".join(parts)
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generated by media/make_logo.py; the colors and the rounded square are those of the Fortran logo (media/fortran-logo.svg). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {SIZE:g} {SIZE:g}">
+  <title>FVODE</title>
+  <rect width="{SIZE:g}" height="{SIZE:g}" rx="{CORNER}" fill="{BACKGROUND}"/>
+  {body}
+</svg>
+"""
+
+
+def write_png(out, px):
+    """Render with macOS sips, from a copy of the SVG sized in pixels."""
+    if shutil.which("sips") is None:
+        print("note: sips not found, PNG not written")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        svg = Path(tmp) / "logo.svg"
+        svg.write_text(make_svg(size_attr=str(px)))
+        subprocess.run(["sips", "-s", "format", "png", str(svg), "--out", str(out)],
+                       check=True, capture_output=True)
+    print(f"wrote {out}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", type=Path, default=HERE / "fvode-logo.svg",
+                    help="output SVG file (the PNG is written next to it)")
+    ap.add_argument("--png-size", type=int, default=1024, help="PNG width and height in pixels")
+    args = ap.parse_args()
+    args.out.write_text(make_svg())
+    print(f"wrote {args.out}")
+    write_png(args.out.with_suffix(".png"), args.png_size)
+
+
+if __name__ == "__main__":
+    main()
